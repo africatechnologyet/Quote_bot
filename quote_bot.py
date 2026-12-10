@@ -69,10 +69,18 @@ def grade_select_kb(selected: list) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(buttons)
 
 
+def pump_label(ptype: str) -> str:
+    return {
+        "elephant": "Elephant Pump",
+        "elephant_custom": "Elephant Pump (Custom Price)",
+    }.get(ptype, "Stationary Pump")
+
+
 def pump_type_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🐘 Elephant Pump",    callback_data="pump:elephant"),
          InlineKeyboardButton("🏗️ Stationary Pump",  callback_data="pump:stationary")],
+        [InlineKeyboardButton("🐘 Elephant Custom Price", callback_data="pump:elephant_custom")],
         [InlineKeyboardButton("🚫 No Pump",           callback_data="pump:none")],
         [InlineKeyboardButton("◀️ Back",              callback_data="back:grades")],
     ])
@@ -282,7 +290,14 @@ async def cb_pump_type(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
         await query.edit_message_text("🚫 No pump service.")
         return await _go_validity(query.message, ctx)
 
-    label = "Elephant Pump" if action == "elephant" else "Stationary Pump"
+    if action == "elephant_custom":
+        ctx.user_data["_pump_type"] = "elephant_custom"
+        await query.edit_message_text(
+            "🐘 *Elephant Pump — Custom Price*\n\nEnter the price per m³ (ETB):",
+            parse_mode="Markdown", reply_markup=pump_rate_kb())
+        return ASK_PUMP_RATE
+
+    label = pump_label(action)
     ctx.user_data.pop("_pump_type", None)
     ctx.user_data["pump"] = {"type": label, "rate": None, "total": 0}
     await query.edit_message_text(f"✅ *{label}* selected.", parse_mode="Markdown")
@@ -310,8 +325,8 @@ async def got_pump_rate(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
             "⚠️ Enter a valid positive rate:", reply_markup=pump_rate_kb())
         return ASK_PUMP_RATE
 
-    ptype = ctx.user_data.pop("_pump_type", "elephant")
-    label = "Elephant Pump" if ptype == "elephant" else "Stationary Pump"
+    ptype = ctx.user_data.pop("_pump_type", "elephant_custom")
+    label = pump_label(ptype)
     total_vol = sum(g["volume"] for g in ctx.user_data["grades"])
     ctx.user_data["pump"] = {"type": label, "rate": rate, "total": rate * total_vol}
     await update.message.reply_text(
